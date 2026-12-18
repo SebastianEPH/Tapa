@@ -1,0 +1,35 @@
+name: Compilar y publicar
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compilar
+        run: |
+          xcodebuild -quiet -project Tapa.xcodeproj -scheme Tapa -configuration Release \
+            -derivedDataPath build \
+            MARKETING_VERSION=1.${{ github.run_number }} \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            build
+
+      - name: Empaquetar
+        run: ditto -c -k --keepParent build/Build/Products/Release/Tapa.app Tapa.zip
+
+      - name: Publicar release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" Tapa.zip \
+            --title "Tapa 1.${{ github.run_number }}" \
+            --notes "${{ github.event.head_commit.message }}" \
+            --latest
