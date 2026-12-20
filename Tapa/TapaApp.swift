@@ -3,7 +3,7 @@ import ServiceManagement
 import SwiftUI
 
 enum Modo: String {
-    case unaHora, nunca
+    case unaHora, nunca, normal
 }
 
 /// Con `disablesleep` en 1 cerrar la tapa no suspende; la app decide cuándo hacerlo.
@@ -43,7 +43,7 @@ final class Control: ObservableObject {
         s.setEventHandler { NSApp.terminate(nil) }
         s.resume()
         sigterm = s
-        armar(true)
+        armar(modo != .normal)
         revisar()
     }
 
@@ -54,7 +54,7 @@ final class Control: ObservableObject {
         // La hora cuenta desde el cambio si la tapa ya estaba cerrada.
         cerradaDesde = nil
         pausaHasta = .distantPast
-        armar(true)
+        armar(nuevo != .normal)
         revisar()
         if let error { throw Falla(mensaje: error) }
     }
@@ -69,6 +69,12 @@ final class Control: ObservableObject {
     func restaurar() { armar(false) }
 
     private func revisar() {
+        // En normal macOS decide: la tapa cerrada suspende como siempre.
+        guard modo != .normal else {
+            cerradaDesde = nil
+            if armado { armar(false) }
+            return
+        }
         guard Date() >= pausaHasta else { return }
         guard tapaCerrada() else {
             cerradaDesde = nil
@@ -135,6 +141,7 @@ struct TapaApp: App {
                 get: { control.modo }, set: { try? control.cambiar($0) })) {
                 Label("Suspender en 1 hora", systemImage: "timer").tag(Modo.unaHora)
                 Label("Nunca suspender", systemImage: "infinity").tag(Modo.nunca)
+                Label("Normal (como macOS)", systemImage: "moon").tag(Modo.normal)
             }
             .pickerStyle(.inline)
             .labelsHidden()
@@ -147,10 +154,11 @@ struct TapaApp: App {
             if let e = actualizador.estado { Text(e) }
             Text("Versión \(actualizador.versionActual)")
             Divider()
-            Button("Salir (vuelve a lo normal)") { NSApp.terminate(nil) }
+            Button("Salir") { NSApp.terminate(nil) }
         } label: {
             Image(systemName: control.error != nil ? "exclamationmark.triangle"
-                : control.modo == .nunca ? "infinity" : "timer")
+                : control.modo == .nunca ? "infinity"
+                : control.modo == .normal ? "moon" : "timer")
                 .accessibilityLabel("Tapa")
         }
     }
